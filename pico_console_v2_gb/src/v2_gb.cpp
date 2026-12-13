@@ -2,8 +2,7 @@
 #include "common.h"
 #include "v2_gb.hpp"
 #include "v2_hw_def.h"
-
-#define ENABLE_CAPTURE 0
+#include "frame_capture.hpp"
 
 // hw lib init
 ledStatus Led = ledStatus(PIN_LED_WL_1, PIN_LED_WL_2, PIN_LED_WL_3, PIN_LED_WL_4);
@@ -112,9 +111,7 @@ static palette_t palette;	// Colour palette
 static uint8_t manual_palette_selected=0;
 
 bool scaling_2x = true;
-#if ENABLE_CAPTURE
-uint16_t* capture_buffer = (uint16_t*)PSRAM_BASE + (512 * 1024) + ROM_BANK0_SIZE;
-#endif
+static FrameCapture capture;
 
 uint8_t volume = 30;
 
@@ -191,6 +188,9 @@ void core0_lcd_draw_line(const uint_fast8_t line)
 void lcd_draw_line(struct gb_s *gb, const uint8_t pixels[LCD_WIDTH],
 		   const uint_fast8_t line)
 {
+  // Capture a complete frame without sending extra lines to the LCD.
+  if (capture.collect(line, pixels, palette)) return;
+
   union core_cmd cmd;
 
   /* Wait until previous line is sent. */
@@ -198,14 +198,6 @@ void lcd_draw_line(struct gb_s *gb, const uint8_t pixels[LCD_WIDTH],
     tight_loop_contents();
 
   memcpy(pixels_buffer, pixels, LCD_WIDTH);
-
-#if ENABLE_CAPTURE
-  for(unsigned int x = 0; x < LCD_WIDTH; x++)
-  {
-    capture_buffer[(LCD_WIDTH * line) + x] = palette[(pixels_buffer[x] & LCD_PALETTE_ALL) >> 4]
-        [pixels_buffer[x] & 3];
-  }
-#endif
 
   /* Populate command. */
   cmd.cmd = CORE_CMD_LCD_LINE;
@@ -513,10 +505,14 @@ void core1_entry() { // uses core 1 to main core
       gb.direct.interlace = true;
     }
 
+    bool capture_requested = false;
+    bool capture_button_down = Gamepad.is_btn_pressed(BTN_SUB1);
+
     while(1)
     {
       int input;
 
+      if (capture_requested) capture.begin(gb);
       gb.gb_frame = 0;
 
       do {
@@ -525,6 +521,25 @@ void core1_entry() { // uses core 1 to main core
       } while(gb.gb_frame == 0);
 
       frames++;
+
+      if (capture_requested) {
+        capture.finish(gb);
+        capture_requested = false;
+        // Drain any display work from before capture before writing status text.
+        while (__atomic_load_n(&lcd_line_busy, __ATOMIC_SEQ_CST))
+          tight_loop_contents();
+        FRESULT result = save_rgb565_bmp("capture.bmp", capture.pixels, LCD_WIDTH, LCD_HEIGHT);
+        Graphic.setCursor(0, 0);
+        if (result == FR_OK)
+          Graphic.print("captured!          ");
+        else
+          Graphic.printf("capture failed: %d ", (int)result);
+      }
+
+      // One capture per press, including when the button is held during SD I/O.
+      const bool capture_pressed = Gamepad.is_btn_pressed(BTN_SUB1);
+      if (capture_pressed && !capture_button_down) capture_requested = true;
+      capture_button_down = capture_pressed;
 
       gb.direct.joypad_bits.up      = !(Gamepad.is_btn_pressed(BTN_S1_UP) || Gamepad.is_btn_pressed(BTN_UP));
       gb.direct.joypad_bits.down    = !(Gamepad.is_btn_pressed(BTN_S1_DOWN) || Gamepad.is_btn_pressed(BTN_DOWN));
@@ -576,14 +591,6 @@ void core1_entry() { // uses core 1 to main core
           sleep_ms(100);
           Graphic.fill_rect(80, 16, LCD_WIDTH*2, LCD_HEIGHT*2, LCD_BLACK);
         }
-#if ENABLE_CAPTURE
-        // capture
-        if(Gamepad.is_btn_pressed(BTN_SUB1)) {
-          save_rgb565_bmp("capture.bmp", capture_buffer, LCD_WIDTH, LCD_HEIGHT);
-          Graphic.setCursor(0,0);
-          Graphic.printf("captured!");
-        }
-#endif
         // save & exit
         if(Gamepad.is_btn_pressed(BTN_SUB2)) {
           sleep_ms(100);

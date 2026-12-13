@@ -45,6 +45,12 @@ This project adapts the Pico-GB emulator to the custom hardware and firmware env
 | Capture BMP         | SUB1                |
 | Save & Exit         | SUB2                |
 
+Press SUB1 to collect the next complete 160x144 game frame and save it as
+`capture.bmp` in the current ROM directory, replacing any previous capture.
+Capture temporarily bypasses interlace and frame skipping, then restores those
+settings. Gameplay pauses during SD saving; no capture buffer is updated during
+normal gameplay. Holding SUB1 saves only once per press.
+
 ## How to build & upload firmware
 
 1. Install CMake (at least version 3.13), Python 3, and a GCC cross compiler

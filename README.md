@@ -51,6 +51,13 @@ Capture temporarily bypasses interlace and frame skipping, then restores those
 settings. Gameplay pauses during SD saving; no capture buffer is updated during
 normal gameplay. Holding SUB1 saves only once per press.
 
+## Requirements
+### Hardware
+- [rp2350a_main_board](https://github.com/Crem2y/rp2350a_main_board) - `v1.1.0` or later
+- [pico-console-v2-pcb](https://github.com/Crem2y/pico-console-v2-pcb) - `v2.0.0` or later
+### Firmware
+- [pico-console-v2-sb](https://github.com/Crem2y/pico-console-v2-sb) - `v1.0.02` or later
+
 ## How to build & upload firmware
 
 1. Install CMake (at least version 3.13), Python 3, and a GCC cross compiler
